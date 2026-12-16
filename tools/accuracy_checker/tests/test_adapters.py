@@ -18,8 +18,25 @@ import numpy as np
 import pytest
 import warnings
 from accuracy_checker.adapters import SSDAdapter, Adapter
+from accuracy_checker.adapters.segmentation import SegmentationAdapter
 from accuracy_checker.config import ConfigError
 from .common import make_representation
+
+
+@pytest.mark.parametrize('input_shape,first_tile,second_tile', [
+    ((1, 6, 6, 3), np.ones((1, 2, 2, 3)), np.full((1, 2, 2, 3), 2)),
+    ((1, 3, 6, 6), np.ones((1, 3, 2, 2)), np.full((1, 3, 2, 2), 2)),
+])
+def test_segmentation_adapter_stitches_horizontal_tiles(input_shape, first_tile, second_tile):
+    adapter = SegmentationAdapter({}, output_blob='segmentation')
+    tiles = [{'segmentation': first_tile}, {'segmentation': second_tile}]
+    metadata = [{'tiles_shape': (1, 2), 'input_shape': {'input': input_shape}}]
+
+    mask = adapter.process(tiles, ['image'], metadata)[0].mask
+
+    assert mask.shape == (3, 2, 4)
+    np.testing.assert_array_equal(mask[:, :, :2], 1)
+    np.testing.assert_array_equal(mask[:, :, 2:], 2)
 
 
 def test_detection_adapter():
