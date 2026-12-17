@@ -86,13 +86,15 @@ class SegmentationAdapter(Adapter):
         tiles_shapes = [meta['tiles_shape'] for meta in meta]
         restore_output = []
         offset = 0
-        for _, image_tiles_shape in enumerate(tiles_shapes):
+        for image_index, image_tiles_shape in enumerate(tiles_shapes):
             next_offset = offset + image_tiles_shape[0] * image_tiles_shape[1]
             image_tiles = [network_output[self.output_blob] for network_output in outputs_list[offset:next_offset]]
             tiles_columns = image_tiles[::image_tiles_shape[0]]
             image = tiles_columns[0]
+            input_shape = next(iter(meta[image_index]['input_shape'].values()))
+            width_axis = 3 if input_shape[1] <= 4 else 2
             for tile_column in tiles_columns[1:]:
-                image = np.concatenate((image, tile_column), axis=3)
+                image = np.concatenate((image, tile_column), axis=width_axis)
             restore_output.append(image.squeeze())
             offset = next_offset
 
