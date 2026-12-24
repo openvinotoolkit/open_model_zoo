@@ -40,6 +40,14 @@ def align_sequences(gt_seq, pred_seq, label_map, convert_token_ids=True, label_m
     return aligned_gt, aligned_pred
 
 
+def _align_annotation(annotation, prediction, labels, include_all_tokens, convert_token_ids=True):
+    label_mask = valid_ids = None
+    if not include_all_tokens and isinstance(annotation, BERTNamedEntityRecognitionAnnotation):
+        label_mask = annotation.label_mask
+        valid_ids = annotation.valid_ids
+    return align_sequences(annotation.label, prediction.label, labels, convert_token_ids, label_mask, valid_ids)
+
+
 def _prf_divide(numerator, denominator):
     mask = denominator == 0.0
     denominator = denominator.copy()
@@ -208,12 +216,8 @@ class NERAccuracy(PerImageEvaluationMetric):
         self.total = 0
 
     def update(self, annotation, prediction):
-        gt_seq = annotation.label
-        pred_seq = prediction.label
-        label_mask = annotation.label_mask if not self.include_all_tokens else None
-        valid_ids = annotation.valid_ids if not self.include_all_tokens else None
-        y_true, y_pred = align_sequences(
-            gt_seq, pred_seq, self.labels, False, label_mask, valid_ids
+        y_true, y_pred = _align_annotation(
+            annotation, prediction, self.labels, self.include_all_tokens, convert_token_ids=False
         )
         nb_correct = sum(y_t == y_p for y_t, y_p in zip(y_true, y_pred))
         nb_true = len(y_true)
@@ -257,14 +261,10 @@ class NERPrecision(PerImageEvaluationMetric):
             raise ConfigError('ner_recall metric requires dataset metadata'
                               'Please provide dataset meta file or regenerate annotation')
         self.reset()
-        self.imclude_all_tokens = self.get_value_from_config('include_all_tokens')
+        self.include_all_tokens = self.get_value_from_config('include_all_tokens')
 
     def update(self, annotation, prediction):
-        gt_seq = annotation.label
-        pred_seq = prediction.label
-        label_mask = annotation.label_mask if not self.include_all_tokens else None
-        valid_ids = annotation.valid_ids if not self.include_all_tokens else None
-        y_true, y_pred = align_sequences(gt_seq, pred_seq, self.labels, False, label_mask, valid_ids)
+        y_true, y_pred = _align_annotation(annotation, prediction, self.labels, self.include_all_tokens)
         pred_sum, tp_sum, true_sum, target_names = extract_tp_actual_correct(y_true, y_pred)
         for type_name in target_names:
 
@@ -323,11 +323,7 @@ class NERRecall(PerImageEvaluationMetric):
         self.include_all_tokens = self.get_value_from_config('include_all_tokens')
 
     def update(self, annotation, prediction):
-        gt_seq = annotation.label
-        pred_seq = prediction.label
-        label_mask = annotation.label_mask if not self.include_all_tokens else None
-        valid_ids = annotation.valid_ids if not self.include_all_tokens else None
-        y_true, y_pred = align_sequences(gt_seq, pred_seq, self.labels, False, label_mask, valid_ids)
+        y_true, y_pred = _align_annotation(annotation, prediction, self.labels, self.include_all_tokens)
         pred_sum, tp_sum, true_sum, target_names = extract_tp_actual_correct(y_true, y_pred)
         for type_name in target_names:
             self.tp_sum[type_name] += tp_sum[type_name]
@@ -385,11 +381,7 @@ class NERFScore(PerImageEvaluationMetric):
         self.include_all_tokens = self.get_value_from_config('include_all_tokens')
 
     def update(self, annotation, prediction):
-        gt_seq = annotation.label
-        pred_seq = prediction.label
-        label_mask = annotation.label_mask if not self.include_all_tokens else None
-        valid_ids = annotation.valid_ids if not self.include_all_tokens else None
-        y_true, y_pred = align_sequences(gt_seq, pred_seq, self.labels, True, label_mask, valid_ids)
+        y_true, y_pred = _align_annotation(annotation, prediction, self.labels, self.include_all_tokens)
         pred_sum, tp_sum, true_sum, target_names = extract_tp_actual_correct(y_true, y_pred)
         for type_name in target_names:
             self.tp_sum[type_name] += tp_sum[type_name]
