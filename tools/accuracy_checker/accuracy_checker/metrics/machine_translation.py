@@ -101,7 +101,7 @@ class BilingualEvaluationUnderstudy(PerImageEvaluationMetric):
                     default=4
                 ),
                 'smooth_method': StringField(optional=True, default='exp', choices=SMOOTH_DEFAULTS),
-                'smooth_value': NumberField(optional=True),
+                'smooth_value': NumberField(optional=True, min_value=0),
                 'lower_case': BoolField(optional=True, default=False)
             }
         )
@@ -119,7 +119,9 @@ class BilingualEvaluationUnderstudy(PerImageEvaluationMetric):
         self.tokenizer = Tokenizer(self.lower_case)
         if self.smooth:
             self.smooth_method = self.get_value_from_config('smooth_method')
-            self.smooth_value = self.get_value_from_config('smooth_valoe') or SMOOTH_DEFAULTS[self.smooth_method]
+            self.smooth_value = self.get_value_from_config('smooth_value')
+            if self.smooth_value is None:
+                self.smooth_value = SMOOTH_DEFAULTS[self.smooth_method]
         else:
             self.smooth_method = 'none'
             self.smooth_value = None
@@ -163,22 +165,22 @@ class BilingualEvaluationUnderstudy(PerImageEvaluationMetric):
         smooth_mteval = 1.
         precisions = [0] * self.max_order
 
-        for n in range(1, self.max_order + 1):
-            if self.smooth_method == 'add-k' and n > 1:
-                correct[n - 1] += self.smooth_value
-                total[n - 1] += self.smooth_value
+        for i, (matches, count) in enumerate(zip(correct, total)):
+            if self.smooth_method == 'add-k' and i > 0:
+                matches += self.smooth_value
+                count += self.smooth_value
 
-            if total[n - 1] == 0:
+            if count == 0:
                 break
 
-            if correct[n - 1] == 0:
+            if matches == 0:
                 if self.smooth_method == 'exp':
                     smooth_mteval *= 2
-                    precisions[n - 1] = 1 / (smooth_mteval * total[n - 1])
+                    precisions[i] = 1 / (smooth_mteval * count)
                 elif self.smooth_method == 'floor':
-                    precisions[n - 1] = 1. / (smooth_mteval * total[n - 1])
+                    precisions[i] = self.smooth_value / count
             else:
-                precisions[n - 1] = correct[n - 1] / total[n - 1]
+                precisions[i] = matches / count
 
         if sys_len < ref_len:
             bp = math.exp(1 - ref_len / sys_len) if sys_len > 0 else 0.0
