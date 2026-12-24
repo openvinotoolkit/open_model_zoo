@@ -67,7 +67,7 @@ class BaseRecommenderMetric(PerImageEvaluationMetric):
                 item = self.pred_per_user[user][j][0]
                 score = self.pred_per_user[user][j][1]
                 map_item_score[item] = score
-            ranklist = heapq.nlargest(10, map_item_score, key=map_item_score.get)
+            ranklist = heapq.nlargest(self.top_k, map_item_score, key=map_item_score.get)
             if user in self.gt_items.keys():
                 measure.append(self.discounter(self.gt_items[user], ranklist))
 
