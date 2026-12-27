@@ -71,7 +71,8 @@ class SegmentationMetric(PerImageEvaluationMetric):
             mask = (label_true >= 0) & (label_true < n_classes) & (label_pred < n_classes) & (label_pred >= 0)
             hist = np.bincount(n_classes * label_true[mask].astype(int) + label_pred[mask], minlength=n_classes ** 2)
             hist = hist.reshape(n_classes, n_classes)
-            if self.ignore_label is not None:
+            # Out-of-range labels are already excluded by the mask.
+            if self.ignore_label is not None and self.ignore_label < n_classes:
                 hist[self.ignore_label, :] = 0
                 hist[:, self.ignore_label] = 0
 
@@ -103,9 +104,7 @@ class SegmentationAccuracy(SegmentationMetric):
             per_class_count = cm.sum(axis=1)
             acc_cls = np.divide(diagonal, per_class_count, out=np.full_like(diagonal, np.nan),
                                 where=per_class_count != 0)
-            acc_cls, labels = finalize_metric_result(
-                acc_cls, [key for key in self.dataset.labels if key != self.ignore_label]
-            )
+            acc_cls, labels = finalize_metric_result(acc_cls, list(self.dataset.labels))
             per_class_result = dict(zip(labels, acc_cls))
             self.profiler.update(
                 annotation.identifier, self.name, cm, result,
@@ -135,9 +134,7 @@ class SegmentationIOU(SegmentationMetric):
         diagonal = np.diag(cm).astype(float)
         union = cm.sum(axis=1) + cm.sum(axis=0) - diagonal
         iou = np.divide(diagonal, union, out=np.full_like(diagonal, np.nan), where=union != 0)
-        if self.ignore_label is not None:
-            iou = np.delete(iou, self.ignore_label)
-        iou, labels = finalize_metric_result(iou, [key for key in self.dataset.labels if key != self.ignore_label])
+        iou, labels = finalize_metric_result(iou, list(self.dataset.labels))
         if self.profiler:
             per_class_result = dict(zip(labels, iou))
             self.profiler.update(
@@ -152,12 +149,7 @@ class SegmentationIOU(SegmentationMetric):
         diagonal = np.diag(confusion_matrix)
         union = confusion_matrix.sum(axis=1) + confusion_matrix.sum(axis=0) - diagonal
         iou = np.divide(diagonal, union, out=np.full_like(diagonal, np.nan), where=union != 0)
-        cls_names = list(self.dataset.labels.values())
-        if self.ignore_label is not None:
-            iou = np.delete(iou, self.ignore_label)
-            cls_names = [cls_name for cls_id, cls_name in self.dataset.labels.items() if cls_id != self.ignore_label]
-
-        values, names = finalize_metric_result(iou, cls_names)
+        values, names = finalize_metric_result(iou, list(self.dataset.labels.values()))
         self.meta['names'] = names
 
         if self.profiler:
@@ -178,9 +170,7 @@ class SegmentationMeanAccuracy(SegmentationMetric):
         diagonal = np.diag(cm).astype(float)
         per_class_count = cm.sum(axis=1)
         acc_cls = np.divide(diagonal, per_class_count, out=np.full_like(diagonal, np.nan), where=per_class_count != 0)
-        acc_cls, labels = finalize_metric_result(
-            acc_cls, [key for key in self.dataset.labels if key != self.ignore_label]
-        )
+        acc_cls, labels = finalize_metric_result(acc_cls, list(self.dataset.labels))
         if self.profiler:
             per_class_result = dict(zip(labels, acc_cls))
             self.profiler.update(annotation.identifier, self.name, cm, acc_cls, prediction.mask,

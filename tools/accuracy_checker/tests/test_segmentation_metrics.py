@@ -18,7 +18,9 @@ import pytest
 import numpy as np
 from accuracy_checker.metrics import MetricsExecutor
 from accuracy_checker.presenters import EvaluationResult
-from .common import single_class_dataset, multi_class_dataset, make_segmentation_representation
+from .common import (
+    single_class_dataset, multi_class_dataset, multi_class_dataset_without_background, make_segmentation_representation
+)
 
 
 def create_config(metric_name, use_argmax=False):
@@ -31,6 +33,28 @@ def generate_expected_result(values, metric_name, labels=None):
         meta.update({'names': list(labels.values())})
 
     return EvaluationResult(pytest.approx(values), None, metric_name, metric_name, None, None, meta, None)
+
+
+@pytest.mark.parametrize('ignore_label', [0, 255])
+@pytest.mark.parametrize('metric_name, expected', [
+    ('segmentation_accuracy', 3 / 4),
+    ('mean_accuracy', [1 / 2, 1]),
+    ('mean_iou', [1 / 2, 2 / 3]),
+    ('frequency_weighted_accuracy', 7 / 12),
+])
+def test_ignore_label_in_annotation_and_prediction(ignore_label, metric_name, expected):
+    dataset = multi_class_dataset_without_background()
+    annotations = make_segmentation_representation(np.array([[ignore_label, 1, 1], [2, 2, 2]]), True)
+    predictions = make_segmentation_representation(np.array([[2, 1, 2], [ignore_label, 2, 2]]), False)
+    config = [{'type': metric_name, 'use_argmax': False, 'ignore_label': ignore_label}]
+    dispatcher = MetricsExecutor(config, dataset)
+
+    results, _ = dispatcher.update_metrics_on_batch([0], annotations, predictions)
+    assert results[0][0].result == pytest.approx(expected)
+    _, result = next(dispatcher.iterate_metrics(annotations, predictions))
+    assert result.evaluated_value == pytest.approx(expected)
+    if isinstance(expected, list):
+        assert result.meta['names'] == [dataset.labels[1], dataset.labels[2]]
 
 
 class TestPixelAccuracy:
